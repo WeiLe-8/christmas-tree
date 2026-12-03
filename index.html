@@ -247,6 +247,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 
                 const ms=await loadMusicFromDB(); 
                 if(ms){ bgmAudio.src=URL.createObjectURL(ms); if(EXPORTED_DATA) { document.body.addEventListener('click', () => { if(!isMusicPlaying) toggleMusicPlay(); }, { once: true }); } updatePlayBtnUI(false); } 
+                else if(window.__xmasBGM){ window.__xmasBGM.then(bl=>{ if(bl && !bgmAudio.src){ bgmAudio.src=URL.createObjectURL(bl); updatePlayBtnUI(false); } }); }
             } catch(e){console.warn(e);}
             
             initMediaPipe(); 
@@ -697,5 +698,80 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             document.addEventListener('pointerdown', unlock);
         })();
 
+        // ===== 圣诞背景音乐：《铃儿响叮当》(Jingle Bells, 1857，公版)，网页里现场合成，不用音频文件 =====
+        window.__xmasBGM = (async () => {
+            const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!AC) return null;
+            const SR = 32000, beat = 60 / 120, bars = 16, loopLen = bars * 4 * beat, extra = 3;
+            const ctx = new AC(1, Math.ceil((loopLen + extra) * SR), SR);
+            const master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+            const dl = ctx.createDelay(1.5); dl.delayTime.value = beat * 0.75;
+            const fb = ctx.createGain(); fb.gain.value = 0.25; const wet = ctx.createGain(); wet.gain.value = 0.2;
+            dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
+            const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+            // 八音盒音色：基音 + 几个泛音，快速起音、慢慢衰减
+            const box = (t, m, dur, vol, send = true) => {
+                const f = hz(m);
+                [[1, 1, 1], [2, 0.3, 0.55], [3, 0.1, 0.35], [4.16, 0.06, 0.25]].forEach(([mul, a, dk]) => {
+                    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * mul;
+                    const g = ctx.createGain(); const d = (0.7 + Math.min(dur, 2)) * dk;
+                    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * a, t + 0.005);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                    o.connect(g); g.connect(master); if (send) g.connect(dl); o.start(t); o.stop(t + d + 0.05);
+                });
+            };
+            // 低音：柔和的三角波拨弦
+            const bass = (t, m, vol) => {
+                const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m);
+                const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + beat * 1.6);
+                o.connect(g); g.connect(master); o.start(t); o.stop(t + beat * 1.7);
+            };
+            // 雪橇铃铛：高频噪声短促一响
+            const nb = ctx.createBuffer(1, Math.floor(SR * 0.2), SR); const nd = nb.getChannelData(0);
+            for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+            const jingle = (t, vol) => {
+                const s = ctx.createBufferSource(); s.buffer = nb;
+                const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 7500; bp.Q.value = 1.2;
+                const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+                s.connect(bp); bp.connect(g); g.connect(master); s.start(t); s.stop(t + 0.15);
+            };
+            const A = [[76, 1], [76, 1], [76, 2]], B = [[76, 1], [79, 1], [72, 1.5], [74, 0.5]], Cc = [[76, 4]];
+            const mel = [...A, ...A, ...B, ...Cc,
+                [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5],
+                [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+                ...A, ...A, ...B, ...Cc,
+                [77, 1], [77, 1], [77, 1], [77, 1], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5],
+                [79, 1], [79, 1], [77, 1], [74, 1], [72, 4]];
+            const CH = { C: [48, [60, 64, 67]], F: [53, [60, 65, 69]], D7: [50, [60, 62, 66]], G7: [43, [59, 62, 65]] };
+            const prog = ['C', 'C', 'C', 'C', 'F', 'C', 'D7', 'G7', 'C', 'C', 'C', 'C', 'F', 'C', 'G7', 'C'];
+            let t = 0; for (const [m, b] of mel) { box(t, m + 12, b * beat, 0.32); t += b * beat; }
+            prog.forEach((c, i) => {
+                const [root, tones] = CH[c], t0 = i * 4 * beat;
+                bass(t0, root, 0.22); bass(t0 + 2 * beat, root + 7, 0.16);
+                [1, 3].forEach(k => tones.forEach(n => box(t0 + k * beat, n + 12, beat, 0.045, false)));
+                for (let e = 0; e < 8; e++) jingle(t0 + e * beat / 2, e % 2 ? 0.035 : 0.07);
+            });
+            const buf = await new Promise((res, rej) => { const p = ctx.startRendering(); if (p && p.then) p.then(res, rej); else ctx.oncomplete = e => res(e.renderedBuffer); });
+            // 把结尾拖出来的余音叠回开头，循环时不会“咔”一下
+            const src = buf.getChannelData(0), L = Math.round(loopLen * SR), out = new Float32Array(L);
+            for (let i = 0; i < src.length; i++) out[i % L] += src[i];
+            let pk = 0; for (let i = 0; i < L; i++) pk = Math.max(pk, Math.abs(out[i]));
+            const k = pk > 0 ? 0.89 / pk : 1;
+            const ab = new ArrayBuffer(44 + L * 2), v = new DataView(ab), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+            w(0, 'RIFF'); v.setUint32(4, 36 + L * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+            v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, L * 2, true);
+            for (let i = 0; i < L; i++) v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(out[i] * k * 32767))), true);
+            return new Blob([ab], { type: 'audio/wav' });
+        })().catch(e => { console.warn('bgm synth failed', e); return null; });
+        // 第一次点屏幕或按键就开始放（浏览器规定必须先有一次操作才能出声）
+        (() => {
+            const go = () => {
+                if (!bgmAudio.src || isMusicPlaying) return;
+                bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); off(); }).catch(() => {});
+            };
+            const off = () => ['pointerdown', 'keydown', 'touchend'].forEach(ev => document.removeEventListener(ev, go, true));
+            ['pointerdown', 'keydown', 'touchend'].forEach(ev => document.addEventListener(ev, go, true));
+        })();
         init();
     </script></body></html>
