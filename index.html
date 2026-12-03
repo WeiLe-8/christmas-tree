@@ -287,7 +287,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         }
 
         window.triggerPhotoGrab=()=> { 
-            let cp=null,md=Infinity,fb=null,fd=Infinity; 
+            let cp=null,md=Infinity,fb=null,fd=Infinity; const gc=(window.__gc=window.__gc||new Map()); let bc=Infinity; 
             STATE.focusType=Math.floor(Math.random()*4); 
             particleSystem.filter(p=>p.type==='PHOTO').forEach(p=>{ 
                 p.mesh.updateMatrixWorld(); 
@@ -295,12 +295,12 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 p.mesh.getWorldPosition(pos); 
                 const sp=pos.project(camera); 
                 const d=Math.hypot(sp.x,sp.y); 
-                if(sp.z<1 && d<fd){fd=d;fb=p.mesh;} if(sp.z<1 && d<CONFIG.interaction.grabRadius){
+                if(sp.z<1){const c=gc.get(p.mesh)||0; if(c<bc||(c===bc&&d<fd)){bc=c;fd=d;fb=p.mesh;}} if(sp.z<1 && d<CONFIG.interaction.grabRadius){
                     if(d<md){md=d;cp=p.mesh;}
                 } 
             }); 
             
-            if(!cp) cp=fb;
+            cp=fb||cp; if(cp) gc.set(cp,(gc.get(cp)||0)+1);
             if(cp){
                 setMode('FOCUS'); 
                 STATE.focusTarget=cp; 
