@@ -242,6 +242,8 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 
                 const ps=await loadPhotosFromDB(); 
                 if(ps?.length>0){ photoMeshGroup.clear(); particleSystem=particleSystem.filter(p=>p.type!=='PHOTO'); ps.forEach(i=>createPhotoTexture(i.data, i.id)); } 
+                // 预置照片：放在网站里，所有人打开都能看到
+                ['photos/p1.jpg','photos/p2.jpg','photos/p3.jpg','photos/p4.jpg','photos/p5.jpg','photos/p6.jpg'].forEach((u,i)=>createPhotoTexture(u,'preset'+i));
                 
                 const ms=await loadMusicFromDB(); 
                 if(ms){ bgmAudio.src=URL.createObjectURL(ms); if(EXPORTED_DATA) { document.body.addEventListener('click', () => { if(!isMusicPlaying) toggleMusicPlay(); }, { once: true }); } updatePlayBtnUI(false); } 
